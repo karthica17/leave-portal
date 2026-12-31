@@ -8,7 +8,7 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS leaves (name TEXT, day TEXT, reason TEXT)")
     return con
 
-PAGE = """<h1>Leave Request Portal - New</h1><p>Version: {{v}}</p>
+PAGE = """<h1>Leave Request Portal</h1><p>Version: {{v}}</p>
 <form method="post">
 <input name="name" placeholder="Name" required>
 <input name="day" type="date" required>
