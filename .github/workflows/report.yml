@@ -1,0 +1,74 @@
+name: Release Notes and DORA
+
+on:
+  workflow_run:
+    workflows: ["Release Pipeline", "Rollback Production"]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  report:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Generate report
+        run: |
+          python3 - << 'EOF'
+          import json, os, subprocess
+          from datetime import datetime, timedelta, timezone
+
+          repo = os.environ["GH_REPO"]
+
+          def runs(file):
+              url = f"repos/{repo}/actions/workflows/{file}/runs?status=success&per_page=100"
+              return json.loads(subprocess.check_output(["gh", "api", url]))["workflow_runs"]
+
+          def t(s):
+              return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+          def avg(values):
+              return round(sum(values) / len(values), 1) if values else 0
+
+          deploys = runs("pipeline.yml")
+          rollbacks = runs("rollback.yml")
+          since = datetime.now(timezone.utc) - timedelta(days=30)
+
+          frequency = len([d for d in deploys if t(d["updated_at"]) > since])
+          lead = avg([(t(d["updated_at"]) - t(d["head_commit"]["timestamp"])).total_seconds() / 60 for d in deploys])
+          failure = round(100 * len(rollbacks) / len(deploys), 1) if deploys else 0
+
+          restore = []
+          for r in rollbacks:
+              before = [t(d["updated_at"]) for d in deploys if t(d["updated_at"]) < t(r["created_at"])]
+              if before:
+                  restore.append((t(r["updated_at"]) - max(before)).total_seconds() / 60)
+
+          run = json.load(open(os.environ["GITHUB_EVENT_PATH"]))["workflow_run"]
+          kind = "v" if run["name"] == "Release Pipeline" else "rollback-"
+          tag = f"{kind}{run['run_number']}"
+
+          notes = f"""## Release Notes: {tag}
+          - Change: {run['head_commit']['message'].splitlines()[0]}
+          - Commit: {run['head_sha'][:7]}
+          - Completed: {run['updated_at']}
+
+          ## DORA Metrics
+          | Metric | Value |
+          |---|---|
+          | Deployment Frequency (last 30 days) | {frequency} |
+          | Lead Time for Changes (avg minutes) | {lead} |
+          | Change Failure Rate | {failure}% |
+          | Time to Restore (avg minutes) | {avg(restore)} |
+          """
+
+          open("notes.md", "w").write(notes)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(notes)
+          subprocess.run(["gh", "release", "create", tag, "--target", run["head_sha"],
+                          "--title", tag, "--notes-file", "notes.md"], check=True)
+          EOF
