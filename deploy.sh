@@ -17,7 +17,7 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/current
 Environment=DB_PATH=/home/ubuntu/leave.db
 Environment=APP_VERSION=$VERSION
-ExecStart=/home/ubuntu/current/venv/bin/gunicorn -b 0.0.0.0:5000 app:app
+ExecStart=/home/ubuntu/current/venv/bin/gunicorn --threads 4 -b 0.0.0.0:5000 app:app
 Restart=always
 
 [Install]
