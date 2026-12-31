@@ -32,7 +32,7 @@ jobs:
           ssh $SSH ubuntu@$HOST "mkdir -p releases/$VERSION"
           scp $SSH app.py requirements.txt deploy.sh ubuntu@$HOST:releases/$VERSION/
           ssh $SSH ubuntu@$HOST "bash releases/$VERSION/deploy.sh $VERSION"
-          
+
   deploy-staging:
     needs: deploy-dev
     runs-on: ubuntu-latest
@@ -57,3 +57,22 @@ jobs:
         run: |
           curl -f http://$HOST:5000/health
           curl -fs http://$HOST:5000/ | grep "Version: $VERSION<"
+
+  deploy-production:
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy to Production
+        env:
+          KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ secrets.PROD_HOST }}
+          VERSION: v${{ github.run_number }}
+        run: |
+          echo "$KEY" | tr -d '\r' > key.pem
+          chmod 600 key.pem
+          SSH="-i key.pem -o StrictHostKeyChecking=accept-new"
+          ssh $SSH ubuntu@$HOST "mkdir -p releases/$VERSION"
+          scp $SSH app.py requirements.txt deploy.sh ubuntu@$HOST:releases/$VERSION/
+          ssh $SSH ubuntu@$HOST "bash releases/$VERSION/deploy.sh $VERSION"
