@@ -1,0 +1,24 @@
+name: Rollback Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Old version (example: v4)"
+        required: true
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Rollback
+        env:
+          KEY: ${{ secrets.SSH_KEY }}
+          HOST: ${{ secrets.PROD_HOST }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          echo "$KEY" | tr -d '\r' > key.pem
+          chmod 600 key.pem
+          SSH="-i key.pem -o StrictHostKeyChecking=accept-new"
+          ssh $SSH ubuntu@$HOST "bash releases/$VERSION/deploy.sh $VERSION"
